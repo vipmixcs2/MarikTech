@@ -19,8 +19,14 @@ jobs:
           gradle-version: '8.7'
       - name: Install Android SDK
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          mkdir -p "$RUNNER_TEMP/android/cmdline-tools/latest"
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
+          unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android/cmdline-tools/latest"
+          mv "$RUNNER_TEMP/android/cmdline-tools/latest/cmdline-tools/"* "$RUNNER_TEMP/android/cmdline-tools/latest/"
+          rmdir "$RUNNER_TEMP/android/cmdline-tools/latest/cmdline-tools"
+          echo "ANDROID_HOME=$RUNNER_TEMP/android" >> "$GITHUB_ENV"
+          yes | "$RUNNER_TEMP/android/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$RUNNER_TEMP/android/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
