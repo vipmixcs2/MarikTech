@@ -25,6 +25,7 @@ jobs:
           mv "$RUNNER_TEMP/android/cmdline-tools/latest/cmdline-tools/"* "$RUNNER_TEMP/android/cmdline-tools/latest/"
           rmdir "$RUNNER_TEMP/android/cmdline-tools/latest/cmdline-tools"
           echo "ANDROID_HOME=$RUNNER_TEMP/android" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$RUNNER_TEMP/android" >> "$GITHUB_ENV"
           yes | "$RUNNER_TEMP/android/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$RUNNER_TEMP/android/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Build debug APK
