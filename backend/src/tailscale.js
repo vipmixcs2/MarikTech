@@ -6,6 +6,10 @@ export async function tailscale(id,authorized,env){
  if(!env.TAILSCALE_API_TOKEN)throw Error("Tailscale credential missing");
  const r=await fetch(base+"/device/"+encodeURIComponent(id)+"/authorized",{method:"POST",signal:AbortSignal.timeout(10000),headers:{Authorization:"Basic "+btoa(env.TAILSCALE_API_TOKEN+":"),"Content-Type":"application/json"},body:JSON.stringify({authorized})});
  if(!r.ok)throw Error("Tailscale HTTP "+r.status);
+ const check=await fetch(base+"/device/"+encodeURIComponent(id),{signal:AbortSignal.timeout(10000),headers:{Authorization:"Basic "+btoa(env.TAILSCALE_API_TOKEN+":")}});
+ if(!check.ok)throw Error("Tailscale verification HTTP "+check.status);
+ const device=await check.json();
+ if(typeof device.authorized!=="boolean"||device.authorized!==authorized)throw Error("Tailscale authorization not confirmed");
 }
 export async function reconcile(db,env){
  const {results}=await db.prepare("SELECT id,blocked,expires_at FROM devices WHERE tailscale_id IS NOT NULL AND (tailscale_synced IS NULL OR tailscale_synced != CASE WHEN blocked=0 AND (expires_at=-1 OR expires_at>?) THEN 1 ELSE 0 END) LIMIT 100").bind(Date.now()).all();
