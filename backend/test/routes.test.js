@@ -15,3 +15,23 @@ test('request feed requires admin authorization',async()=>{const r=await worker.
 test('admin can read request feed',async()=>{const r=await worker.fetch(req('/requests','test-admin'),env);assert.equal(r.status,200);assert.deepEqual(await r.json(),{requests:[]});});
 test('authorized device can submit a request',async()=>{const db={prepare(sql){return {bind(){return this},async first(){if(sql.includes('token_hash'))return {id:'123abc',blocked:0};return null;},async all(){return {results:[]}}}},async batch(){return []}};const r=await worker.fetch(req('/request','device-token','POST'),{...env,DB:db});assert.equal(r.status,202);assert.equal((await r.json()).accepted,true);});
 test('blocked device cannot submit a request',async()=>{const db={prepare(sql){return {bind(){return this},async first(){return {id:'123abc',blocked:1}}}}};const r=await worker.fetch(req('/request','device-token','POST'),{...env,DB:db});assert.equal(r.status,403);});
+
+function deviceEnv(device){
+ return {...env,DB:{prepare(sql){return {bind(){return this},async first(){return sql.includes('token_hash')?device:null},async all(){return {results:[]}}}}}};
+}
+test('device access reports unlimited permission',async()=>{
+ const r=await worker.fetch(req('/access','device-token'),deviceEnv({id:'123abc',blocked:0,expires_at:-1}));
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{accessActive:true,accessMode:'unlimited',expiresAt:-1,blocked:false});
+});
+test('blocked device never reports active access',async()=>{
+ const r=await worker.fetch(req('/access','device-token'),deviceEnv({id:'123abc',blocked:1,expires_at:-1}));
+ assert.equal((await r.json()).accessActive,false);
+});
+test('expired device cannot report active access',async()=>{
+ const r=await worker.fetch(req('/access','device-token'),deviceEnv({id:'123abc',blocked:0,expires_at:1}));
+ assert.equal((await r.json()).accessActive,false);
+});
+test('command polling includes current access state',async()=>{
+ const r=await worker.fetch(req('/commands','device-token'),deviceEnv({id:'123abc',blocked:0,expires_at:-1}));
+ assert.equal(r.status,200);const data=await r.json();assert.equal(data.accessActive,true);assert.equal(data.accessMode,'unlimited');
+});
