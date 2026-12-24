@@ -1,2 +1,2 @@
 plugins { id("com.android.application") }
-android { namespace = "org.mariktech.client"; compileSdk = 35; defaultConfig { applicationId = "org.mariktech.client"; minSdk = 23; targetSdk = 35; versionCode = 5; versionName = "0.5" } }
+android { namespace = "org.mariktech.client"; compileSdk = 35; defaultConfig { applicationId = "org.mariktech.client"; minSdk = 23; targetSdk = 35; versionCode = 6; versionName = "0.6" } }
