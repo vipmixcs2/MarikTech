@@ -3,6 +3,7 @@ const err=(s,n=400)=>json({error:s},n);
 const now=()=>Date.now();
 const random=()=>{const b=new Uint8Array(32);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");};
 async function hash(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
+async function sameSecret(a,b){if(typeof a!=="string"||typeof b!=="string"||!a||!b)return false;const x=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(a));const y=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(b));const p=new Uint8Array(x),q=new Uint8Array(y);let diff=0;for(let i=0;i<p.length;i++)diff|=p[i]^q[i];return diff===0;}
 function bearer(r){const h=r.headers.get("Authorization")||"";return h.startsWith("Bearer ")?h.slice(7):"";}
 async function body(r){try{return await r.json();}catch{return {};}}
 export default {async fetch(r,e){
@@ -10,11 +11,11 @@ export default {async fetch(r,e){
  const u=new URL(r.url), p=u.pathname, token=bearer(r);
  if(p==="/health"&&r.method==="GET")return json({ok:true});
  if(p==="/enroll"&&r.method==="POST"){
-  const b=await body(r);if(!e.ENROLL_CODE||b.code!==e.ENROLL_CODE)return err("Invalid enrollment code",403);
+  const b=await body(r);if(!(await sameSecret(b.code,e.ENROLL_CODE)))return err("Invalid enrollment code",403);
   const name=String(b.name||"").trim().slice(0,80);if(!name)return err("Device name required");
   const id=crypto.randomUUID(),secret=random();await e.DB.prepare("INSERT INTO devices(id,name,token_hash,created_at) VALUES(?,?,?,?)").bind(id,name,await hash(secret),now()).run();return json({id,token:secret},201);
  }
- const admin=e.ADMIN_TOKEN&&token===e.ADMIN_TOKEN;
+ const admin=await sameSecret(token,e.ADMIN_TOKEN);
  const device=token?await e.DB.prepare("SELECT * FROM devices WHERE token_hash=?").bind(await hash(token)).first():null;
  if(p==="/devices"&&r.method==="GET"){
   if(!admin)return err("Unauthorized",401);
