@@ -2,7 +2,7 @@ plugins { id("com.android.application") }
 android {
  namespace = "org.mariktech.client"
  compileSdk = 35
- defaultConfig { applicationId = "org.mariktech.client"; minSdk = 23; targetSdk = 35; versionCode = 12; versionName = "0.12" }
+ defaultConfig { applicationId = "org.mariktech.client"; minSdk = 23; targetSdk = 35; versionCode = 13; versionName = "0.13" }
  buildFeatures { buildConfig = true }
  flavorDimensions += "mode"
  productFlavors {
