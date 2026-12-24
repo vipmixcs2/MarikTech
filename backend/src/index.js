@@ -1,3 +1,4 @@
+import {reconcile} from "./tailscale.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const err=(s,n=400)=>json({error:s},n);
 const now=()=>Date.now();
@@ -8,7 +9,7 @@ async function hash(s){const b=await crypto.subtle.digest("SHA-256",new TextEnco
 async function sameSecret(a,b){if(typeof a!=="string"||typeof b!=="string"||!a||!b)return false;const x=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(a));const y=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(b));const p=new Uint8Array(x),q=new Uint8Array(y);let diff=0;for(let i=0;i<p.length;i++)diff|=p[i]^q[i];return diff===0;}
 function bearer(r){const h=r.headers.get("Authorization")||"";return h.startsWith("Bearer ")?h.slice(7):"";}
 async function body(r){try{return await r.json();}catch{return {};}}
-export default {async fetch(r,e){
+export default {async scheduled(event,e,ctx){ctx.waitUntil(reconcile(e.DB,e));},async fetch(r,e){
  try{
  const u=new URL(r.url), p=u.pathname, token=bearer(r);
  if(p==="/health"&&r.method==="GET")return json({ok:true});
@@ -29,6 +30,18 @@ export default {async fetch(r,e){
   const {results}=await e.DB.prepare("SELECT r.id,r.created_at,d.id AS device_id,d.name,d.blocked FROM connection_requests r JOIN devices d ON d.id=r.device_id ORDER BY r.created_at DESC LIMIT 50").all();
   return json({requests:results});
  }
+ const bind=p.match(/^\/devices\/([a-f0-9-]+)\/tailscale$/);
+ if(bind&&r.method==="POST"){
+  if(!admin)return err("Unauthorized",401);
+  const b=await body(r),id=String(b.tailscaleId||"");
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))return err("Invalid Tailscale ID");
+  const target=await e.DB.prepare("SELECT id FROM devices WHERE id=?").bind(bind[1]).first();
+  if(!target)return err("Not found",404);
+  const occupied=await e.DB.prepare("SELECT id FROM devices WHERE tailscale_id=? AND id!=?").bind(id,bind[1]).first();
+  if(occupied)return err("Tailscale device already bound",409);
+  await e.DB.prepare("UPDATE devices SET tailscale_id=?,tailscale_synced=NULL WHERE id=?").bind(id,bind[1]).run();
+  await reconcile(e.DB,e);return json({accepted:true},202);
+ }
  if(admin&&r.method==="GET"){
   const history=p.match(/^\/devices\/([a-f0-9-]+)\/commands$/);
   if(history){const {results}=await e.DB.prepare("SELECT id,kind,payload,created_at,delivered_at,acknowledged_at,result FROM commands WHERE device_id=? ORDER BY created_at DESC LIMIT 50").bind(history[1]).all();return json({commands:results});}
@@ -48,7 +61,7 @@ export default {async fetch(r,e){
   if(kind==="unlimited"||kind==="set_timed")statements.push(e.DB.prepare("UPDATE devices SET expires_at=? WHERE id=?").bind(Number(payload),m[1]));
   if(kind==="extend")statements.push(e.DB.prepare("UPDATE devices SET expires_at=CASE WHEN expires_at=-1 THEN -1 ELSE MAX(?,COALESCE(expires_at,0),?) + ? END WHERE id=?").bind(now(),now(),Number(b.minutes)*60000,m[1]));
 
-  await e.DB.batch(statements);return json({id,accepted:true},202);
+  await e.DB.batch(statements);await reconcile(e.DB,e);return json({id,accepted:true},202);
  }
  if(!device)return err("Unauthorized",401);
  if(p==="/request"&&r.method==="POST"){
