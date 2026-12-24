@@ -28,12 +28,17 @@ jobs:
           echo "ANDROID_SDK_ROOT=$RUNNER_TEMP/android" >> "$GITHUB_ENV"
           yes | "$RUNNER_TEMP/android/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$RUNNER_TEMP/android/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+      - name: Build debug APKs
+        run: gradle --no-daemon assembleOwnerDebug assembleUserDebug
+      - name: Upload user APK
         uses: actions/upload-artifact@v4
         with:
-          name: MarikTech-debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MarikTech-User-0.7
+          path: app/build/outputs/apk/user/debug/app-user-debug.apk
           if-no-files-found: error
-# remote-control version
+      - name: Upload owner APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarikTech-Owner-0.7
+          path: app/build/outputs/apk/owner/debug/app-owner-debug.apk
+          if-no-files-found: error
