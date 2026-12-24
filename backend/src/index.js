@@ -1,6 +1,8 @@
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const err=(s,n=400)=>json({error:s},n);
 const now=()=>Date.now();
+const accessActive=d=>!d.blocked&&(d.expires_at===-1||Number(d.expires_at)>now());
+const accessState=d=>({accessActive:accessActive(d),accessMode:d.expires_at===-1?"unlimited":"timed",expiresAt:d.expires_at,blocked:!!d.blocked});
 const random=()=>{const b=new Uint8Array(32);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");};
 async function hash(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
 async function sameSecret(a,b){if(typeof a!=="string"||typeof b!=="string"||!a||!b)return false;const x=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(a));const y=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(b));const p=new Uint8Array(x),q=new Uint8Array(y);let diff=0;for(let i=0;i<p.length;i++)diff|=p[i]^q[i];return diff===0;}
@@ -50,17 +52,17 @@ export default {async fetch(r,e){
  }
  if(!device)return err("Unauthorized",401);
  if(p==="/request"&&r.method==="POST"){
-  if(device.blocked)return err("Device blocked",403);
-  if(device.expires_at===-1||device.expires_at>now())return err("Access already active",409);
+  if(accessActive(device))return json({error:"Access already active",...accessState(device)},409);
   const recent=await e.DB.prepare("SELECT created_at FROM connection_requests WHERE device_id=? ORDER BY created_at DESC LIMIT 1").bind(device.id).first();
   if(recent&&now()-recent.created_at<30000)return err("Please wait before sending another request",429);
   const id=crypto.randomUUID();await e.DB.batch([e.DB.prepare("INSERT INTO connection_requests(id,device_id,created_at) VALUES(?,?,?)").bind(id,device.id,now()),e.DB.prepare("UPDATE devices SET last_seen=? WHERE id=?").bind(now(),device.id)]);
   return json({id,accepted:true},202);
  }
+ if(p==="/access"&&r.method==="GET")return json(accessState(device));
  if(p==="/heartbeat"&&r.method==="POST"){
   const b=await body(r),state=["connected","disconnected","unknown"].includes(b.vpnState)?b.vpnState:"unknown";
   await e.DB.prepare("UPDATE devices SET last_seen=?,vpn_state=? WHERE id=?").bind(now(),state,device.id).run();
-  return json({blocked:!!device.blocked,expiresAt:device.expires_at,accessMode:device.expires_at===-1?"unlimited":"timed"});
+  return json(accessState(device));
  }
  if(p==="/commands"&&r.method==="GET"){
   const {results}=await e.DB.prepare("SELECT id,kind,payload,created_at FROM commands WHERE device_id=? AND acknowledged_at IS NULL ORDER BY created_at LIMIT 50").bind(device.id).all();
