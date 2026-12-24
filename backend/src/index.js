@@ -21,6 +21,11 @@ export default {async fetch(r,e){
   const {results}=await e.DB.prepare("SELECT id,name,blocked,last_seen,vpn_state,expires_at,created_at FROM devices ORDER BY created_at DESC").all();
   return json({devices:results.map(d=>({...d,online:!!d.last_seen&&now()-d.last_seen<90000}))});
  }
+ if(p==="/requests"&&r.method==="GET"){
+  if(!admin)return err("Unauthorized",401);
+  const {results}=await e.DB.prepare("SELECT r.id,r.created_at,d.id AS device_id,d.name,d.blocked FROM connection_requests r JOIN devices d ON d.id=r.device_id ORDER BY r.created_at DESC LIMIT 50").all();
+  return json({requests:results});
+ }
  if(admin&&r.method==="GET"){
   const history=p.match(/^\/devices\/([a-f0-9-]+)\/commands$/);
   if(history){const {results}=await e.DB.prepare("SELECT id,kind,payload,created_at,delivered_at,acknowledged_at,result FROM commands WHERE device_id=? ORDER BY created_at DESC LIMIT 50").bind(history[1]).all();return json({commands:results});}
@@ -39,6 +44,13 @@ export default {async fetch(r,e){
   await e.DB.batch(statements);return json({id,accepted:true},202);
  }
  if(!device)return err("Unauthorized",401);
+ if(p==="/request"&&r.method==="POST"){
+  if(device.blocked)return err("Device blocked",403);
+  const recent=await e.DB.prepare("SELECT created_at FROM connection_requests WHERE device_id=? ORDER BY created_at DESC LIMIT 1").bind(device.id).first();
+  if(recent&&now()-recent.created_at<30000)return err("Please wait before sending another request",429);
+  const id=crypto.randomUUID();await e.DB.batch([e.DB.prepare("INSERT INTO connection_requests(id,device_id,created_at) VALUES(?,?,?)").bind(id,device.id,now()),e.DB.prepare("UPDATE devices SET last_seen=? WHERE id=?").bind(now(),device.id)]);
+  return json({id,accepted:true},202);
+ }
  if(p==="/heartbeat"&&r.method==="POST"){
   const b=await body(r),state=["connected","disconnected","unknown"].includes(b.vpnState)?b.vpnState:"unknown";
   await e.DB.prepare("UPDATE devices SET last_seen=?,vpn_state=? WHERE id=?").bind(now(),state,device.id).run();
