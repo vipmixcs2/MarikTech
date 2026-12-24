@@ -1,0 +1,1 @@
+MarikTech — Android launcher for official Tailscale. Not a standalone VPN. Build: gradle assembleDebug.
