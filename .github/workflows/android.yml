@@ -33,12 +33,12 @@ jobs:
       - name: Upload user APK
         uses: actions/upload-artifact@v4
         with:
-          name: MarikTech-User-0.7
+          name: MarikTech-User-0.8
           path: app/build/outputs/apk/user/debug/app-user-debug.apk
           if-no-files-found: error
       - name: Upload owner APK
         uses: actions/upload-artifact@v4
         with:
-          name: MarikTech-Owner-0.7
+          name: MarikTech-Owner-0.8
           path: app/build/outputs/apk/owner/debug/app-owner-debug.apk
           if-no-files-found: error
