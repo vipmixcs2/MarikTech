@@ -1,7 +1,7 @@
 package org.mariktech.client;
 import android.app.*;import android.os.*;import android.content.*;import android.graphics.Color;import android.widget.*;import java.security.SecureRandom;
 public class MainActivity extends Activity {
- public void onCreate(Bundle b){super.onCreate(b);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(40,70,40,30);l.setBackgroundColor(Color.rgb(12,18,24));setContentView(l);
+ public void onCreate(Bundle b){super.onCreate(b);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(40,70,40,30);l.setBackgroundColor(Color.rgb(12,18,24));ScrollView scroll=new ScrollView(this);scroll.addView(l);setContentView(scroll);
  TextView t=new TextView(this);t.setText("MARIKTECH\nСемейная связь");t.setTextSize(28);t.setTextColor(0xff56ef8b);l.addView(t);
  TextView d=new TextView(this);d.setText("\nНа твоём телефоне: создай код и включи ожидание.\nНа телефоне родителей: введи тот же код и нажми запрос.\n\nЭкспериментальная доставка через публичный ntfy.sh. Код — секретный ключ доступа: передавай только родителям. VPN не проверяется автоматически. Ожидание работает до 6 часов на Android 15+ и зависит от батареи.\n");d.setTextColor(Color.WHITE);l.addView(d);
  EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(Color.WHITE);e.setHintTextColor(Color.LTGRAY);e.setHint("Семейный код");e.setText(MonitorService.topic(this));l.addView(e);
