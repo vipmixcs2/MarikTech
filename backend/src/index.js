@@ -22,7 +22,7 @@ export default {async scheduled(event,e,ctx){ctx.waitUntil(reconcile(e.DB,e));},
  const device=token?await e.DB.prepare("SELECT * FROM devices WHERE token_hash=?").bind(await hash(token)).first():null;
  if(p==="/devices"&&r.method==="GET"){
   if(!admin)return err("Unauthorized",401);
-  const {results}=await e.DB.prepare("SELECT id,name,blocked,last_seen,vpn_state,expires_at,created_at FROM devices ORDER BY created_at DESC").all();
+  const {results}=await e.DB.prepare("SELECT id,name,blocked,last_seen,vpn_state,expires_at,created_at,tailscale_id,tailscale_synced FROM devices ORDER BY created_at DESC").all();
   return json({devices:results.map(d=>({...d,online:!!d.last_seen&&now()-d.last_seen<90000}))});
  }
  if(p==="/requests"&&r.method==="GET"){
@@ -35,11 +35,12 @@ export default {async scheduled(event,e,ctx){ctx.waitUntil(reconcile(e.DB,e));},
   if(!admin)return err("Unauthorized",401);
   const b=await body(r),id=String(b.tailscaleId||"");
   if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))return err("Invalid Tailscale ID");
-  const target=await e.DB.prepare("SELECT id FROM devices WHERE id=?").bind(bind[1]).first();
+  const target=await e.DB.prepare("SELECT id,tailscale_id FROM devices WHERE id=?").bind(bind[1]).first();
   if(!target)return err("Not found",404);
+  if(target.tailscale_id&&target.tailscale_id!==id)return err("Existing binding cannot be replaced automatically",409);
   const occupied=await e.DB.prepare("SELECT id FROM devices WHERE tailscale_id=? AND id!=?").bind(id,bind[1]).first();
   if(occupied)return err("Tailscale device already bound",409);
-  await e.DB.prepare("UPDATE devices SET tailscale_id=?,tailscale_synced=NULL WHERE id=?").bind(id,bind[1]).run();
+  await e.DB.prepare("UPDATE devices SET tailscale_id=?,tailscale_synced=NULL WHERE id=? AND tailscale_id IS NULL").bind(id,bind[1]).run();
   await reconcile(e.DB,e);return json({accepted:true},202);
  }
  if(admin&&r.method==="GET"){
