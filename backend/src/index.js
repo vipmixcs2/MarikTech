@@ -21,6 +21,12 @@ export default {async fetch(r,e){
   const {results}=await e.DB.prepare("SELECT id,name,blocked,last_seen,vpn_state,expires_at,created_at FROM devices ORDER BY created_at DESC").all();
   return json({devices:results.map(d=>({...d,online:!!d.last_seen&&now()-d.last_seen<90000}))});
  }
+ const history=p.match(/^\\/devices\\/([a-f0-9-]+)\\/commands$/);
+ if(history&&r.method==="GET"){
+  if(!admin)return err("Unauthorized",401);
+  const {results}=await e.DB.prepare("SELECT id,kind,payload,created_at,delivered_at,acknowledged_at,result FROM commands WHERE device_id=? ORDER BY created_at DESC LIMIT 50").bind(history[1]).all();
+  return json({commands:results});
+ }
  const m=p.match(/^\/devices\/([a-f0-9-]+)\/commands$/);
  if(m&&r.method==="POST"){
   if(!admin)return err("Unauthorized",401);const d=await e.DB.prepare("SELECT id FROM devices WHERE id=?").bind(m[1]).first();if(!d)return err("Not found",404);
