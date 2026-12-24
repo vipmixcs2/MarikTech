@@ -1,0 +1,9 @@
+package org.mariktech.client;
+import android.app.*; import android.os.*; import android.content.*; import android.net.Uri; import android.graphics.Color; import android.view.Gravity; import android.widget.*;
+public class MainActivity extends Activity {
+ public void onCreate(Bundle b){super.onCreate(b); LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(32,64,32,32); l.setBackgroundColor(Color.rgb(20,25,32)); setContentView(l);
+ TextView title=new TextView(this); title.setText("MarikTech"); title.setTextSize(34); title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER); l.addView(title);
+ TextView desc=new TextView(this); desc.setText("\nСемейный доступ к интернету\n\nЭто приложение открывает Tailscale. Само оно не подключает VPN и не показывает статус соединения.\n\n1. Установите Tailscale.\n2. Войдите в разрешённую семейную сеть.\n3. В Tailscale выберите Exit node — телефон в Германии.\n\nНе передавайте чужим людям ссылки-приглашения."); desc.setTextSize(17); desc.setTextColor(Color.WHITE); l.addView(desc);
+ Button open=new Button(this); open.setText("Открыть Tailscale"); l.addView(open); open.setOnClickListener(v->{Intent i=getPackageManager().getLaunchIntentForPackage("com.tailscale.ipn"); if(i!=null)startActivity(i); else new AlertDialog.Builder(this).setMessage("Tailscale не найден. Установите официальное приложение.").setPositiveButton("Открыть сайт",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://tailscale.com/download/android")));}catch(Exception e){Toast.makeText(this,"Откройте tailscale.com/download/android",Toast.LENGTH_LONG).show();}}).setNegativeButton("Отмена",null).show();});
+ }
+}
