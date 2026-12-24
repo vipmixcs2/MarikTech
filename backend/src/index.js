@@ -40,7 +40,8 @@ export default {async scheduled(event,e,ctx){ctx.waitUntil(reconcile(e.DB,e));},
   if(target.tailscale_id&&target.tailscale_id!==id)return err("Existing binding cannot be replaced automatically",409);
   const occupied=await e.DB.prepare("SELECT id FROM devices WHERE tailscale_id=? AND id!=?").bind(id,bind[1]).first();
   if(occupied)return err("Tailscale device already bound",409);
-  await e.DB.prepare("UPDATE devices SET tailscale_id=?,tailscale_synced=NULL WHERE id=? AND tailscale_id IS NULL").bind(id,bind[1]).run();
+  const binding=await e.DB.prepare("UPDATE devices SET tailscale_id=?,tailscale_synced=NULL WHERE id=? AND tailscale_id IS NULL").bind(id,bind[1]).run();
+  if(binding.meta.changes!==1)return err("Binding changed; refresh and retry",409);
   await reconcile(e.DB,e);return json({accepted:true},202);
  }
  if(admin&&r.method==="GET"){
