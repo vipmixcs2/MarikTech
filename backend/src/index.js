@@ -68,6 +68,7 @@ export default {async scheduled(event,e,ctx){ctx.waitUntil(reconcile(e.DB,e));},
  }
  if(!device)return err("Unauthorized",401);
  if(p==="/request"&&r.method==="POST"){
+  if(device.blocked)return err("Device blocked",403);
   if(accessActive(device))return json({error:"Access already active",...accessState(device)},409);
   const recent=await e.DB.prepare("SELECT created_at FROM connection_requests WHERE device_id=? ORDER BY created_at DESC LIMIT 1").bind(device.id).first();
   if(recent&&now()-recent.created_at<30000)return err("Please wait before sending another request",429);
