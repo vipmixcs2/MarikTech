@@ -35,18 +35,23 @@ export default {async fetch(r,e){
  if(m&&r.method==="POST"){
   if(!admin)return err("Unauthorized",401);const d=await e.DB.prepare("SELECT id FROM devices WHERE id=?").bind(m[1]).first();if(!d)return err("Not found",404);
   const b=await body(r),kind=b.kind;
-  if(!["message","disconnect","block","unblock","extend"].includes(kind))return err("Unsupported command");
+  if(!["message","disconnect","block","unblock","extend","unlimited","set_timed"].includes(kind))return err("Unsupported command");
+  if(["unlimited","set_timed","extend"].includes(kind)){const minutes=Number(b.minutes);if(kind!=="unlimited"&&(!Number.isInteger(minutes)||minutes<1||minutes>43200))return err("Invalid minutes");}
   let payload=null;
   if(kind==="message"){payload=String(b.text||"").trim().slice(0,300);if(!payload)return err("Message required");}
-  if(kind==="extend"){const minutes=Number(b.minutes);if(!Number.isInteger(minutes)||minutes<1||minutes>1440)return err("Invalid minutes");const row=await e.DB.prepare("SELECT expires_at FROM devices WHERE id=?").bind(m[1]).first();payload=String(Math.max(now(),row.expires_at||0)+minutes*60000);}
+  if(kind==="extend"){const minutes=Number(b.minutes);if(!Number.isInteger(minutes)||minutes<1||minutes>43200)return err("Invalid minutes");const row=await e.DB.prepare("SELECT expires_at FROM devices WHERE id=?").bind(m[1]).first();payload=String(Math.max(now(),row.expires_at||0)+minutes*60000);}
+  if(kind==="unlimited")payload="-1";if(kind==="set_timed")payload=String(now()+Number(b.minutes)*60000);
   const id=crypto.randomUUID();const statements=[e.DB.prepare("INSERT INTO commands(id,device_id,kind,payload,created_at) VALUES(?,?,?,?,?)").bind(id,m[1],kind,payload,now())];
   if(kind==="block"||kind==="unblock")statements.push(e.DB.prepare("UPDATE devices SET blocked=? WHERE id=?").bind(kind==="block"?1:0,m[1]));
-  if(kind==="extend")statements.push(e.DB.prepare("UPDATE devices SET expires_at=? WHERE id=?").bind(Number(payload),m[1]));
+  if(kind==="unlimited"||kind==="set_timed")statements.push(e.DB.prepare("UPDATE devices SET expires_at=? WHERE id=?").bind(Number(payload),m[1]));
+  if(kind==="extend")statements.push(e.DB.prepare("UPDATE devices SET expires_at=CASE WHEN expires_at=-1 THEN -1 ELSE MAX(?,COALESCE(expires_at,0),?) + ? END WHERE id=?").bind(now(),now(),Number(b.minutes)*60000,m[1]));
+
   await e.DB.batch(statements);return json({id,accepted:true},202);
  }
  if(!device)return err("Unauthorized",401);
  if(p==="/request"&&r.method==="POST"){
   if(device.blocked)return err("Device blocked",403);
+  if(device.expires_at===-1||device.expires_at>now())return err("Access already active",409);
   const recent=await e.DB.prepare("SELECT created_at FROM connection_requests WHERE device_id=? ORDER BY created_at DESC LIMIT 1").bind(device.id).first();
   if(recent&&now()-recent.created_at<30000)return err("Please wait before sending another request",429);
   const id=crypto.randomUUID();await e.DB.batch([e.DB.prepare("INSERT INTO connection_requests(id,device_id,created_at) VALUES(?,?,?)").bind(id,device.id,now()),e.DB.prepare("UPDATE devices SET last_seen=? WHERE id=?").bind(now(),device.id)]);
@@ -55,7 +60,7 @@ export default {async fetch(r,e){
  if(p==="/heartbeat"&&r.method==="POST"){
   const b=await body(r),state=["connected","disconnected","unknown"].includes(b.vpnState)?b.vpnState:"unknown";
   await e.DB.prepare("UPDATE devices SET last_seen=?,vpn_state=? WHERE id=?").bind(now(),state,device.id).run();
-  return json({blocked:!!device.blocked,expiresAt:device.expires_at});
+  return json({blocked:!!device.blocked,expiresAt:device.expires_at,accessMode:device.expires_at===-1?"unlimited":"timed"});
  }
  if(p==="/commands"&&r.method==="GET"){
   const {results}=await e.DB.prepare("SELECT id,kind,payload,created_at FROM commands WHERE device_id=? AND acknowledged_at IS NULL ORDER BY created_at LIMIT 50").bind(device.id).all();
