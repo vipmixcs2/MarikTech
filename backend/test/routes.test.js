@@ -35,3 +35,18 @@ test('command polling includes current access state',async()=>{
  const r=await worker.fetch(req('/commands','device-token'),deviceEnv({id:'123abc',blocked:0,expires_at:-1}));
  assert.equal(r.status,200);const data=await r.json();assert.equal(data.accessActive,true);assert.equal(data.accessMode,'unlimited');
 });
+
+test('all access mutations invalidate remote synchronization in the same batch',async()=>{
+ for(const data of [{kind:'disconnect'},{kind:'block'},{kind:'unblock'},{kind:'unlimited'},{kind:'set_timed',minutes:10},{kind:'extend',minutes:10}]){
+  const executed=[];
+  const DB={
+   prepare(sql){return {sql,bind(){return this},async first(){return {id:'123abc',expires_at:100}},async all(){return {results:[]}}}},
+   async batch(statements){executed.push(...statements.map(x=>x.sql));return []}
+  };
+  const r=await worker.fetch(req('/devices/123abc/commands','test-admin','POST',data),{...env,DB});
+  assert.equal(r.status,202,data.kind);
+  const update=executed.find(x=>x.startsWith('UPDATE devices SET'));
+  assert.ok(update,data.kind+' missing access update');
+  assert.match(update,/tailscale_synced=NULL/,data.kind+' must invalidate sync');
+ }
+});
