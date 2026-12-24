@@ -21,6 +21,9 @@ export async function reconcile(db,env){
   const fresh=await db.prepare("SELECT tailscale_id,blocked,expires_at FROM devices WHERE id=? AND tailscale_lease=?").bind(d.id,lease).first();
   if(!fresh)continue;
   const desired=active(fresh);
+  // Mark unknown before touching the remote device; failed or stale calls must retry.
+  const invalidated=await db.prepare("UPDATE devices SET tailscale_synced=NULL WHERE id=? AND tailscale_lease=?").bind(d.id,lease).run();
+  if(invalidated.meta.changes!==1)continue;
   await tailscale(fresh.tailscale_id,desired,env);
   await db.prepare("UPDATE devices SET tailscale_synced=? WHERE id=? AND tailscale_lease=? AND tailscale_id=? AND blocked=? AND expires_at IS ?").bind(desired?1:0,d.id,lease,fresh.tailscale_id,fresh.blocked,fresh.expires_at).run();
  }catch(e){console.error("Tailscale reconciliation failed",d.id,e.message);}
