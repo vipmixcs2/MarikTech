@@ -59,10 +59,10 @@ export default {async scheduled(event,e,ctx){ctx.waitUntil(reconcile(e.DB,e));},
   if(kind==="extend"){const minutes=Number(b.minutes);if(!Number.isInteger(minutes)||minutes<1||minutes>43200)return err("Invalid minutes");const row=await e.DB.prepare("SELECT expires_at FROM devices WHERE id=?").bind(m[1]).first();payload=String(Math.max(now(),row.expires_at||0)+minutes*60000);}
   if(kind==="unlimited")payload="-1";if(kind==="set_timed")payload=String(now()+Number(b.minutes)*60000);
   const id=crypto.randomUUID();const statements=[e.DB.prepare("INSERT INTO commands(id,device_id,kind,payload,created_at) VALUES(?,?,?,?,?)").bind(id,m[1],kind,payload,now())];
-  if(kind==="disconnect")statements.push(e.DB.prepare("UPDATE devices SET expires_at=0 WHERE id=?").bind(m[1]));
-  if(kind==="block"||kind==="unblock")statements.push(e.DB.prepare("UPDATE devices SET blocked=? WHERE id=?").bind(kind==="block"?1:0,m[1]));
-  if(kind==="unlimited"||kind==="set_timed")statements.push(e.DB.prepare("UPDATE devices SET expires_at=? WHERE id=?").bind(Number(payload),m[1]));
-  if(kind==="extend")statements.push(e.DB.prepare("UPDATE devices SET expires_at=CASE WHEN expires_at=-1 THEN -1 ELSE MAX(?,COALESCE(expires_at,0),?) + ? END WHERE id=?").bind(now(),now(),Number(b.minutes)*60000,m[1]));
+  if(kind==="disconnect")statements.push(e.DB.prepare("UPDATE devices SET expires_at=0,tailscale_synced=NULL WHERE id=?").bind(m[1]));
+  if(kind==="block"||kind==="unblock")statements.push(e.DB.prepare("UPDATE devices SET blocked=?,tailscale_synced=NULL WHERE id=?").bind(kind==="block"?1:0,m[1]));
+  if(kind==="unlimited"||kind==="set_timed")statements.push(e.DB.prepare("UPDATE devices SET expires_at=?,tailscale_synced=NULL WHERE id=?").bind(Number(payload),m[1]));
+  if(kind==="extend")statements.push(e.DB.prepare("UPDATE devices SET expires_at=CASE WHEN expires_at=-1 THEN -1 ELSE MAX(?,COALESCE(expires_at,0),?) + ? END,tailscale_synced=NULL WHERE id=?").bind(now(),now(),Number(b.minutes)*60000,m[1]));
 
   await e.DB.batch(statements);await reconcile(e.DB,e);return json({id,accepted:true},202);
  }
