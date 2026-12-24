@@ -8,3 +8,8 @@ CREATE TABLE IF NOT EXISTS commands (
  payload TEXT, created_at INTEGER NOT NULL, delivered_at INTEGER, acknowledged_at INTEGER, result TEXT
 );
 CREATE INDEX IF NOT EXISTS commands_device ON commands(device_id,created_at);
+
+CREATE TABLE IF NOT EXISTS connection_requests (
+ id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id), created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS requests_recent ON connection_requests(created_at);
