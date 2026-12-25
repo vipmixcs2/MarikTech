@@ -4,9 +4,12 @@ export function active(d,t=Date.now()){return !d.blocked&&(d.expires_at===-1||Nu
 export async function tailscale(id,authorized,env){
  if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error("Invalid Tailscale ID");
  if(!env.TAILSCALE_API_TOKEN)throw Error("Tailscale credential missing");
- const r=await fetch(base+"/device/"+encodeURIComponent(id)+"/authorized",{method:"POST",signal:AbortSignal.timeout(10000),headers:{Authorization:"Basic "+btoa(env.TAILSCALE_API_TOKEN+":"),"Content-Type":"application/json"},body:JSON.stringify({authorized})});
+ const token=env.TAILSCALE_API_TOKEN.trim();
+ if(!token||!/^[\x21-\x7e]+$/.test(token)||token.includes(":"))throw Error("Invalid Tailscale credential format: use the raw ASCII API token without quotes or labels");
+ const auth="Basic "+btoa(token+":");
+ const r=await fetch(base+"/device/"+encodeURIComponent(id)+"/authorized",{method:"POST",signal:AbortSignal.timeout(10000),headers:{Authorization:auth,"Content-Type":"application/json"},body:JSON.stringify({authorized})});
  if(!r.ok)throw Error("Tailscale HTTP "+r.status);
- const check=await fetch(base+"/device/"+encodeURIComponent(id),{signal:AbortSignal.timeout(10000),headers:{Authorization:"Basic "+btoa(env.TAILSCALE_API_TOKEN+":")}});
+ const check=await fetch(base+"/device/"+encodeURIComponent(id),{signal:AbortSignal.timeout(10000),headers:{Authorization:auth}});
  if(!check.ok)throw Error("Tailscale verification HTTP "+check.status);
  const device=await check.json();
  if(typeof device.authorized!=="boolean"||device.authorized!==authorized)throw Error("Tailscale authorization not confirmed");
